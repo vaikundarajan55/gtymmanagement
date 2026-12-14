@@ -9,7 +9,8 @@ import { fetchDashboard } from '../../store/slices/gymSlice';
 import MetricCard from '../../components/common/MetricCard';
 import { DataTable } from '../../components/common/Table';
 import api from '../../services/api';
-import { DonutChart, LineChart, fullInr } from '../../components/common/Charts';
+import { DonutChart, LineChart, CountUp, fullInr } from '../../components/common/Charts';
+import Tilt3D from '../../components/common/Tilt3D';
 
 const STATUS = { active: 'badge-success', inactive: 'badge-neutral', expired: 'badge-danger' };
 
@@ -85,10 +86,10 @@ function ChartsSection({ charts }) {
             <p className="text-slate-500 text-sm mt-1">Gym fees and online bookings, last 12 months</p>
           </div>
           <div className="sm:text-right">
-            <p className="text-2xl font-bold text-slate-900 font-[Space_Grotesk]">{fullInr(curr)}</p>
+            <p className="text-2xl font-bold text-slate-900 font-[Space_Grotesk]"><CountUp value={curr} format={fullInr} /></p>
             <p className="text-xs font-semibold text-slate-500 inline-flex items-center gap-1">
               {change != null && (
-                <span className={`inline-flex items-center gap-0.5 ${change >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
+                <span className={`inline-flex items-center gap-0.5 animate-slide-up ${change >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>
                   {change >= 0 ? <TrendingUp className="w-3.5 h-3.5" /> : <TrendingDown className="w-3.5 h-3.5" />}{Math.abs(change)}%
                 </span>
               )}
@@ -178,7 +179,7 @@ export default function Dashboard() {
                 <h2 className="text-xl font-bold text-slate-900">Recent members</h2>
                 <p className="text-slate-500 text-sm mt-1">The five most recently added members</p>
               </div>
-              <Link to="/admin/users" className="text-sm font-semibold text-cyan-600 hover:text-cyan-700 inline-flex items-center gap-1 whitespace-nowrap flex-shrink-0">
+              <Link to="/admin/users" className="text-sm font-semibold ac-text hover:brightness-75 inline-flex items-center gap-1 whitespace-nowrap flex-shrink-0">
                 View all <ArrowRight className="w-4 h-4" />
               </Link>
             </div>
@@ -188,21 +189,21 @@ export default function Dashboard() {
 
         {/* On phones/tablets Quick access comes first, as a compact grid */}
         <aside className="card card-accent order-first lg:order-none lg:sticky lg:top-0">
-          <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2"><Zap className="w-5 h-5 text-cyan-600" /> Quick access</h2>
+          <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2"><Zap className="w-5 h-5 ac-text" /> Quick access</h2>
           <p className="text-slate-500 text-sm mt-1 mb-5">Jump to a module</p>
           <nav className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-1 gap-2.5">
             {QUICK_LINKS.map(({ to, label, sub, icon: Icon, tone }) => (
-              <Link key={to} to={to}
-                className="flex flex-col lg:flex-row items-center gap-2 lg:gap-3 p-3 rounded-xl border border-slate-200 text-center lg:text-left hover:border-cyan-300 hover:bg-cyan-50/40 transition-colors group">
-                <div className={`w-10 h-10 rounded-xl bg-gradient-to-br ${tone} flex items-center justify-center shadow-md flex-shrink-0`}>
+              <Tilt3D as={Link} key={to} to={to} max={14}
+                className="flex flex-col lg:flex-row items-center gap-2 lg:gap-3 p-3 rounded-xl border border-slate-200 bg-white text-center lg:text-left ac-hover-border group">
+                <div className={`tilt-pop w-10 h-10 rounded-xl bg-gradient-to-br ${tone} flex items-center justify-center shadow-md flex-shrink-0`}>
                   <Icon className="w-5 h-5 text-white" />
                 </div>
                 <span className="min-w-0 w-full lg:flex-1">
                   <span className="block font-semibold text-slate-800 text-sm truncate">{label}</span>
                   <span className="hidden lg:block text-xs text-slate-500 truncate">{sub}</span>
                 </span>
-                <ArrowRight className="hidden lg:block w-4 h-4 text-slate-400 group-hover:text-cyan-600 group-hover:translate-x-0.5 transition-all flex-shrink-0" />
-              </Link>
+                <ArrowRight className="hidden lg:block w-4 h-4 text-slate-400 ac-hover-text group-hover:translate-x-0.5 transition-all flex-shrink-0" />
+              </Tilt3D>
             ))}
           </nav>
         </aside>

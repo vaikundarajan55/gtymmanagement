@@ -1,4 +1,7 @@
-// Tinted stat card: big number, gradient icon tile, progress bar with an end dot
+import Tilt3D from './Tilt3D';
+
+// Tinted stat card: big number, gradient icon tile, progress bar with an end dot.
+// Flips in on mount, tilts in 3D toward the pointer; the icon tile floats above the card.
 const THEMES = {
   blue:    { card: 'from-blue-50 border-blue-200 border-l-blue-600',          tile: 'from-blue-500 to-blue-700 shadow-blue-500/30',          text: 'text-blue-600',    bar: 'bg-blue-600' },
   emerald: { card: 'from-emerald-50 border-emerald-200 border-l-emerald-600', tile: 'from-emerald-500 to-emerald-700 shadow-emerald-500/30', text: 'text-emerald-600', bar: 'bg-emerald-600' },
@@ -31,23 +34,25 @@ export default function MetricCard({ label, value, sub, icon: Icon, color = 'blu
   // Long values (e.g. ₹1,23,450) step down a size so they fit beside the icon instead of truncating
   const len = String(value ?? '').length;
   return (
-    <div className={`relative rounded-2xl border border-l-4 bg-gradient-to-br ${t.card} to-white ${z.card} shadow-sm min-w-0 hover:shadow-md transition-shadow animate-slide-up`}>
-      <div className={`flex items-start justify-between ${z.gap}`}>
-        <div className="min-w-0">
-          <p className={`${z.label} font-bold uppercase tracking-wider text-slate-600 truncate`}>{label}</p>
-          <p className={`${z.value(len)} font-bold text-slate-900 ${z.valueGap} font-[Space_Grotesk] leading-none truncate`}>{value ?? '—'}</p>
-        </div>
-        {Icon && (
-          <div className={`hidden sm:flex ${z.tile} bg-gradient-to-br ${t.tile} shadow-lg items-center justify-center flex-shrink-0`}>
-            <Icon className={`${z.icon} text-white`} />
+    <div className="mc-in min-w-0">
+      <Tilt3D className={`h-full rounded-2xl border border-l-4 bg-gradient-to-br ${t.card} to-white ${z.card} shadow-sm min-w-0`}>
+        <div className={`flex items-start justify-between ${z.gap}`}>
+          <div className="min-w-0 tilt-pop-sm">
+            <p className={`${z.label} font-bold uppercase tracking-wider text-slate-600 truncate`}>{label}</p>
+            <p className={`${z.value(len)} font-bold text-slate-900 ${z.valueGap} font-[Space_Grotesk] leading-none truncate`}>{value ?? '—'}</p>
           </div>
-        )}
-      </div>
-      {sub && <p className={`${z.sub} font-semibold truncate ${t.text}`}>{sub}</p>}
-      <div className={`relative ${z.bar} h-1.5 rounded-full bg-slate-200/70`}>
-        <div className={`h-full rounded-full ${t.bar} transition-all duration-700`} style={{ width: `${pct}%` }} />
-        <span className={`absolute -top-[5px] right-0 w-4 h-4 rounded-full ${t.bar} ring-4 ring-white shadow`} />
-      </div>
+          {Icon && (
+            <div className={`mc-float hidden sm:flex ${z.tile} bg-gradient-to-br ${t.tile} shadow-lg items-center justify-center flex-shrink-0`}>
+              <Icon className={`${z.icon} text-white`} />
+            </div>
+          )}
+        </div>
+        {sub && <p className={`${z.sub} font-semibold truncate ${t.text} tilt-pop-sm`}>{sub}</p>}
+        <div className={`relative ${z.bar} h-1.5 rounded-full bg-slate-200/70`}>
+          <div className={`mc-bar h-full rounded-full ${t.bar} transition-[width] duration-700`} style={{ width: `${pct}%` }} />
+          <span className={`absolute -top-[5px] right-0 w-4 h-4 rounded-full ${t.bar} ring-4 ring-white shadow`} />
+        </div>
+      </Tilt3D>
     </div>
   );
 }

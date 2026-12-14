@@ -15,6 +15,7 @@ router.post('/dummy-pay', bookings.dummyPay);
 // Admin
 router.get('/', authenticate, bookings.listAdmin);
 router.get('/:id/items', authenticate, bookings.items);
+router.get('/:id/invoice', authenticate, bookings.invoice);
 router.put('/:id', authenticate, bookings.update);
 router.delete('/:id', authenticate, bookings.remove);
 

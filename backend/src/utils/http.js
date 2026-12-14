@@ -27,6 +27,15 @@ export const handle = (fn) => async (req, res, next) => {
   }
 };
 
+// Keeps only whitelisted columns from a request body; empty strings from forms are stored as NULL
+export const pickFields = (body, fields) =>
+  Object.fromEntries(fields.filter((f) => f in body).map((f) => [f, body[f] === '' ? null : body[f]]));
+
+// MySQL errors caused by a bad form value (wrong type, too long, missing NOT NULL column)
+export const isBadValueError = (err) =>
+  Boolean(err.code?.startsWith('ER_TRUNCATED')) ||
+  ['WARN_DATA_TRUNCATED', 'ER_BAD_NULL_ERROR', 'ER_DATA_TOO_LONG'].includes(err.code);
+
 // ?page=&limit=&search= — limit=all (NaN) returns every row
 export const listParams = (q) => {
   const search = String(q.search || '');

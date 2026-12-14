@@ -91,6 +91,8 @@ export default function PlanCompleted() {
         </>
       )}
       statsUrl="/memberships/stats"
+      exportUrl="/memberships/completed"
+      exportParams={{ filter: tab }}
       metrics={METRICS}
       icon={CalendarX2}
       listTitle={tab === 'expiring' ? 'Renewals coming up' : 'Month completed members'}

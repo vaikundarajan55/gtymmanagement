@@ -13,6 +13,31 @@ export const compactInr = (v) => {
 };
 export const fullInr = (v) => `₹${Number(v || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
 
+const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+// Counts up from the previous value to `value` (instant when the user prefers reduced motion)
+export function CountUp({ value, format = (v) => v, duration = 900 }) {
+  const [shown, setShown] = useState(reducedMotion() ? value : 0);
+  const from = useRef(shown);
+  useEffect(() => {
+    if (reducedMotion()) { setShown(value); return; }
+    const start = performance.now();
+    const a = from.current;
+    let raf;
+    const step = (now) => {
+      const t = Math.min(1, (now - start) / duration);
+      const eased = 1 - (1 - t) ** 3;
+      const v = a + (value - a) * eased;
+      from.current = v;
+      setShown(v);
+      if (t < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [value, duration]);
+  return format(Math.round(shown));
+}
+
 // ── Donut / pie ─────────────────────────────────────────────────────────────
 // data: [{ label, value, color, sub? }]
 // className sets the layout, e.g. 'sm:flex-row' to put the legend beside the ring on wide cards
@@ -36,10 +61,11 @@ export function DonutChart({ data, centerLabel = 'Total', format = fullInr, empt
             // A small gap between segments, unless one segment fills the ring
             const gap = d.value === total ? 0 : Math.min(3, len / 3);
             const seg = (
-              <circle key={d.label} cx="100" cy="100" r={R} fill="none" stroke={d.color}
+              <circle key={`${d.label}-${d.value}`} cx="100" cy="100" r={R} fill="none" stroke={d.color}
                 strokeWidth={hover === i ? 32 : 26}
                 strokeDasharray={`${Math.max(0, len - gap)} ${C}`} strokeDashoffset={-offset}
-                className="transition-[stroke-width] duration-200 cursor-pointer"
+                style={{ '--c': C, animationDelay: `${i * 90}ms` }}
+                className="chart-sweep transition-[stroke-width] duration-200 cursor-pointer"
                 onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} />
             );
             offset += len;
@@ -48,7 +74,7 @@ export function DonutChart({ data, centerLabel = 'Total', format = fullInr, empt
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none px-8">
           <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 truncate max-w-full">{active ? active.label : centerLabel}</span>
-          <span className="mt-1 text-xl font-bold text-slate-900 font-[Space_Grotesk]">{format(active ? active.value : total)}</span>
+          <span className="mt-1 text-xl font-bold text-slate-900 font-[Space_Grotesk]">{active ? format(active.value) : <CountUp value={total} format={format} />}</span>
           {active && total > 0 && <span className="text-xs font-semibold text-slate-500">{Math.round((active.value / total) * 100)}%</span>}
           {!active && total === 0 && <span className="text-xs text-slate-400">{emptyText}</span>}
         </div>
@@ -113,6 +139,8 @@ export function LineChart({ labels, series, height = 280, format = fullInr, axis
   };
 
   const tipLeft = hover != null ? Math.min(Math.max(x(hover), 90), width - 90) : 0;
+  // New data replays the entrance animation (resizes do not)
+  const playKey = series.map((s) => s.values.join(',')).join('|') + labels.join(',');
 
   return (
     <div ref={ref} className="relative w-full select-none" style={{ height }}>
@@ -137,15 +165,19 @@ export function LineChart({ labels, series, height = 280, format = fullInr, axis
             <text key={i} x={x(i)} y={height - 8} textAnchor="middle" className={`text-[11px] ${hover === i ? 'fill-slate-900 font-semibold' : 'fill-slate-400'}`}>{l}</text>
           ))}
 
-          {series[0] && <path d={`${path(series[0].values)} L${x(n - 1)},${y(0)} L${x(0)},${y(0)} Z`} fill="url(#line-area)" />}
-          {series.map((s) => (
-            <path key={s.name} d={path(s.values)} fill="none" stroke={s.color} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
-          ))}
+          <g key={playKey}>
+            {series[0] && <path d={`${path(series[0].values)} L${x(n - 1)},${y(0)} L${x(0)},${y(0)} Z`} fill="url(#line-area)" className="chart-fade" />}
+            {series.map((s, si) => (
+              <path key={s.name} d={path(s.values)} fill="none" stroke={s.color} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round"
+                pathLength="1" className="chart-draw" style={{ animationDelay: `${si * 150}ms` }} />
+            ))}
 
-          {hover != null && <line x1={x(hover)} x2={x(hover)} y1={pad.top} y2={pad.top + h} stroke="#94a3b8" strokeDasharray="3 3" />}
-          {series.map((s) => s.values.map((v, i) => (
-            <circle key={`${s.name}-${i}`} cx={x(i)} cy={y(v)} r={hover === i ? 5 : 3} fill="#fff" stroke={s.color} strokeWidth="2" />
-          )))}
+            {hover != null && <line x1={x(hover)} x2={x(hover)} y1={pad.top} y2={pad.top + h} stroke="#94a3b8" strokeDasharray="3 3" />}
+            {series.map((s, si) => s.values.map((v, i) => (
+              <circle key={`${s.name}-${i}`} cx={x(i)} cy={y(v)} r={hover === i ? 5 : 3} fill="#fff" stroke={s.color} strokeWidth="2"
+                className="chart-pop transition-[r] duration-150" style={{ animationDelay: `${300 + si * 150 + (i / Math.max(1, n - 1)) * 900}ms` }} />
+            )))}
+          </g>
         </svg>
       )}
 

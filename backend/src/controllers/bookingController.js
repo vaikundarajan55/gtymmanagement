@@ -1,16 +1,21 @@
 import crypto from 'crypto';
+import * as Booking from '../models/BookingModel.js';
+import * as Class from '../models/ClassModel.js';
+import * as Customer from '../models/CustomerModel.js';
+import * as Gym from '../models/GymModel.js';
 import { PLANS, GST_RATE, MAX_BOOKING_DAYS_AHEAD } from '../config/plans.js';
 import * as razorpay from '../utils/razorpay.js';
-import ClassModel, { csvList } from '../models/ClassModel.js';
-import BookingModel from '../models/BookingModel.js';
-import CustomerModel from '../models/CustomerModel.js';
-import { crud } from './crudController.js';
-import { handle, fail, listParams } from '../utils/http.js';
+import { fail, listParams, pickFields, isBadValueError } from '../utils/http.js';
 import { notifyAdmins, publishSiteUpdate } from '../utils/realtime.js';
 import { sendBookingEmails } from '../utils/mailer.js';
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const DUMMY_METHODS = ['upi', 'card', 'netbanking', 'wallet'];
+// Bookings are created by customers at checkout; admins only change status/notes
+const ADMIN_FIELDS = ['status', 'notes'];
+
 const round2 = (n) => Math.round(n * 100) / 100;
+const csvList = (csv) => String(csv || '').split(',').map((s) => s.trim()).filter(Boolean);
 const localDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 // "6:30 PM" → minutes since midnight
@@ -24,41 +29,69 @@ const slotMinutes = (slot) => {
 const paymentMode = () => (process.env.PAYMENT_MODE === 'dummy' ? 'dummy' : 'razorpay');
 const paymentsEnabled = () => paymentMode() === 'dummy' || razorpay.isConfigured();
 
+/**
+ * Helper: booking row by its unguessable public id (all columns)
+ */
+const findByPublicId = (publicId) => Booking.findByPublicId(publicId);
+
+/**
+ * Helper: booking as shown on the payment/confirmation pages, with its items.
+ * Class duration/trainer power the confirmation page's session tickets and calendar links.
+ */
+const findPublic = async (publicId) => {
+  const b = await Booking.findPublicByPublicId(publicId);
+  if (!b) return null;
+
+  const items = await Booking.findPublicItems(b.id);
+  const { id, ...rest } = b;
+  return { ...rest, items };
+};
+
+/**
+ * Helper: public booking plus the Razorpay key the website needs to open checkout
+ */
 const loadPublic = async (publicId) => {
-  const booking = await BookingModel.findPublic(publicId);
+  const booking = await findPublic(publicId);
   if (!booking) throw fail(404, 'Booking not found');
   return { ...booking, razorpay_key_id: booking.gateway === 'razorpay' ? razorpay.publicKeyId() || null : null };
 };
 
-// A paid booking takes seats: tell admins, tell website tabs to refresh seat counts,
-// and email the confirmation to the customer and the office
+/**
+ * Helper: seats already taken by paid bookings, keyed "classId|date|slot"
+ */
+const bookedSeats = async (classIds, dates) => {
+  if (!classIds.length || !dates.length) return {};
+  const rows = await Booking.bookedSeats(classIds, dates);
+  return Object.fromEntries(rows.map((r) => [`${r.class_id}|${r.d}|${r.time_slot}`, Number(r.n)]));
+};
+
+/**
+ * Helper: marks a booking paid
+ */
+const markPaid = (id, payment) => Booking.markPaid(id, payment);
+
+/**
+ * Helper: a paid booking takes seats. Tell admins, tell website tabs to refresh seat counts,
+ * and email the confirmation to the customer and the office.
+ */
 const announcePaid = async (b) => {
   notifyAdmins('new_booking', { booking_no: b.booking_no, name: b.customer_name, total: Number(b.total) });
   publishSiteUpdate('availability');
-  const full = await BookingModel.findPublic(b.public_id);
+  const full = await findPublic(b.public_id);
   if (full) sendBookingEmails(full);
 };
 
-// ── Public ────────────────────────────────────────────────────────────────
-
-export const catalog = handle(async (_req, res) => {
-  res.json({
-    classes: await ClassModel.catalog(),
-    plans: Object.entries(PLANS).map(([name, p]) => ({ name, price: p.price, months: p.months })),
-    gstRate: GST_RATE,
-    maxDaysAhead: MAX_BOOKING_DAYS_AHEAD,
-    paymentsEnabled: paymentsEnabled(),
-    paymentMode: paymentMode(),
-  });
-});
-
-// Validates the cart against live prices/schedule/capacity and returns priced line items
+/**
+ * Helper: validates the cart against live prices/schedule/capacity and returns priced line items.
+ * Throws an error with a .status for anything the customer must fix.
+ */
 const priceItems = async (items) => {
   if (!Array.isArray(items) || !items.length) throw fail(400, 'Your cart is empty');
   if (items.length > 20) throw fail(400, 'Too many items in one order');
 
   const classIds = [...new Set(items.filter((i) => i.type === 'class').map((i) => +i.class_id))];
-  const classes = Object.fromEntries((await ClassModel.findActiveByIds(classIds)).map((c) => [c.id, c]));
+  const classRows = await Class.findActiveByIds(classIds);
+  const classes = Object.fromEntries(classRows.map((c) => [c.id, c]));
 
   const now = new Date();
   const today = localDate(now);
@@ -95,7 +128,7 @@ const priceItems = async (items) => {
 
   const keys = Object.keys(wanted);
   if (keys.length) {
-    const booked = await BookingModel.bookedSeats([...new Set(keys.map((k) => +k.split('|')[0]))], [...new Set(keys.map((k) => k.split('|')[1]))]);
+    const booked = await bookedSeats([...new Set(keys.map((k) => +k.split('|')[0]))], [...new Set(keys.map((k) => k.split('|')[1]))]);
     for (const l of lines.filter((x) => x._key)) {
       const left = l._capacity - (booked[l._key] || 0);
       if (wanted[l._key] > left) throw fail(409, `${l.title} on ${l.session_date} at ${l.time_slot} has only ${Math.max(0, left)} spot(s) left`);
@@ -105,104 +138,295 @@ const priceItems = async (items) => {
   return lines.map(({ _key, _capacity, ...l }) => ({ ...l, amount: round2(l.unit_price * l.qty) }));
 };
 
-export const create = handle(async (req, res) => {
+// ── Public ────────────────────────────────────────────────────────────────
+
+/**
+ * @desc Get bookable classes, plan prices, GST rate and payment mode
+ * @route GET /api/catalog
+ * @access Public
+ */
+export const catalog = async (_req, res) => {
+  try {
+    const rows = await Class.findCatalog();
+    res.json({
+      message: 'Catalog fetched successfully',
+      classes: rows.map((c) => ({ ...c, price: Number(c.price), days: csvList(c.days), time_slots: csvList(c.time_slots) })),
+      plans: Object.entries(PLANS).map(([name, p]) => ({ name, price: p.price, months: p.months })),
+      gstRate: GST_RATE,
+      maxDaysAhead: MAX_BOOKING_DAYS_AHEAD,
+      paymentsEnabled: paymentsEnabled(),
+      paymentMode: paymentMode(),
+    });
+  } catch (error) {
+    console.error('Error fetching catalog:', error);
+    res.status(500).json({ message: 'Server error fetching catalog.' });
+  }
+};
+
+/**
+ * @desc Create a booking from the cart and start payment
+ * @route POST /api/bookings
+ * @access Private (customer)
+ */
+export const create = async (req, res) => {
   const { customer = {}, items } = req.body;
-  // Checkout requires a website account; contact fields default to the account's details
-  const account = await CustomerModel.findContact(req.user.id);
-  if (!account) throw fail(401, 'Please log in again');
-  const name = String(customer.name || account.name || '').trim();
-  const email = String(customer.email || account.email || '').trim();
-  const phone = String(customer.phone || account.phone || '').replace(/[\s-]/g, '');
-  const notes = String(customer.notes || '').trim().slice(0, 500) || null;
-  if (name.length < 2) throw fail(400, 'Please enter your name');
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw fail(400, 'Please enter a valid email');
-  if (!/^\+?\d{10,15}$/.test(phone)) throw fail(400, 'Please enter a valid phone number');
-  const lines = await priceItems(items);
-  if (!paymentsEnabled()) throw fail(503, 'Online payment is not set up yet. Please try again later or call the gym.');
 
-  const gateway = paymentMode();
-  const subtotal = round2(lines.reduce((n, l) => n + l.amount, 0));
-  const tax = round2(subtotal * GST_RATE);
-  const total = round2(subtotal + tax);
-  const publicId = crypto.randomBytes(16).toString('hex');
+  try {
+    // Checkout requires a website account; contact fields default to the account's details
+    const account = await Customer.findContactById(req.user.id);
+    if (!account) return res.status(401).json({ message: 'Please log in again' });
 
-  const { id, bookingNo } = await BookingModel.createWithItems({
-    public_id: publicId, customer_id: account.id, customer_name: name, customer_email: email, customer_phone: phone,
-    notes, subtotal, tax, total, gateway,
-  }, lines);
+    const name = String(customer.name || account.name || '').trim();
+    const email = String(customer.email || account.email || '').trim();
+    const phone = String(customer.phone || account.phone || '').replace(/[\s-]/g, '');
+    const notes = String(customer.notes || '').trim().slice(0, 500) || null;
+    if (name.length < 2) return res.status(400).json({ message: 'Please enter your name' });
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ message: 'Please enter a valid email' });
+    if (!/^\+?\d{10,15}$/.test(phone)) return res.status(400).json({ message: 'Please enter a valid phone number' });
 
-  if (gateway === 'dummy') {
-    await BookingModel.setOrderId(id, `dummy_order_${crypto.randomBytes(8).toString('hex')}`);
-  } else {
-    // Create the Razorpay order last; if it fails, drop the unpayable booking
-    try {
-      const order = await razorpay.createOrder({ amount: total, receipt: bookingNo, notes: { booking_no: bookingNo } });
-      await BookingModel.setOrderId(id, order.id);
-    } catch (err) {
-      await BookingModel.remove(id);
-      throw fail(502, `Could not start payment: ${err.message}`);
+    const lines = await priceItems(items);
+    if (!paymentsEnabled()) {
+      return res.status(503).json({ message: 'Online payment is not set up yet. Please try again later or call the gym.' });
     }
+
+    const gateway = paymentMode();
+    const subtotal = round2(lines.reduce((n, l) => n + l.amount, 0));
+    const tax = round2(subtotal * GST_RATE);
+    const total = round2(subtotal + tax);
+    const publicId = crypto.randomBytes(16).toString('hex');
+
+    // Insert the booking and its line items in one transaction
+    const { id, bookingNo } = await Booking.createWithItems(
+      { publicId, customerId: account.id, name, email, phone, notes, subtotal, tax, total, gateway },
+      lines
+    );
+
+    if (gateway === 'dummy') {
+      await Booking.setOrderId(id, `dummy_order_${crypto.randomBytes(8).toString('hex')}`);
+    } else {
+      // Create the Razorpay order last; if it fails, drop the unpayable booking
+      try {
+        const order = await razorpay.createOrder({ amount: total, receipt: bookingNo, notes: { booking_no: bookingNo } });
+        await Booking.setOrderId(id, order.id);
+      } catch (err) {
+        await Booking.remove(id);
+        return res.status(502).json({ message: `Could not start payment: ${err.message}` });
+      }
+    }
+
+    res.status(201).json({ message: 'Booking created successfully', public_id: publicId, booking_no: bookingNo, total });
+  } catch (error) {
+    console.error('Error creating booking:', error);
+    if (error.status) return res.status(error.status).json({ message: error.message });
+    res.status(500).json({ message: 'Server error creating booking.' });
   }
-  res.status(201).json({ public_id: publicId, booking_no: bookingNo, total });
-});
+};
 
-export const getPublic = handle(async (req, res) => res.json(await loadPublic(req.params.publicId)));
+/**
+ * @desc Get a booking for the payment/confirmation page
+ * @route GET /api/bookings/public/:publicId
+ * @access Public (unguessable id)
+ */
+export const getPublic = async (req, res) => {
+  try {
+    res.json({ message: 'Booking fetched successfully', ...(await loadPublic(req.params.publicId)) });
+  } catch (error) {
+    console.error('Error fetching booking:', error);
+    if (error.status) return res.status(error.status).json({ message: error.message });
+    res.status(500).json({ message: 'Server error fetching booking.' });
+  }
+};
 
-export const verifyPayment = handle(async (req, res) => {
+/**
+ * @desc Verify a Razorpay payment and mark the booking paid
+ * @route POST /api/bookings/verify
+ * @access Public
+ */
+export const verifyPayment = async (req, res) => {
   const { public_id, razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body;
-  const b = await BookingModel.findByPublicId(public_id);
-  if (!b) throw fail(404, 'Booking not found');
-  if (b.status === 'paid') return res.json(await loadPublic(public_id));
-  if (!['pending', 'failed'].includes(b.status)) throw fail(409, `This booking is ${b.status}`);
-  if (b.gateway !== 'razorpay') throw fail(400, 'This booking is not a Razorpay payment');
-  if (razorpay_order_id !== b.razorpay_order_id) throw fail(400, 'Payment does not belong to this booking');
-  if (!razorpay.verifySignature({ orderId: razorpay_order_id, paymentId: razorpay_payment_id, signature: razorpay_signature }))
-    throw fail(400, 'Payment signature verification failed');
 
-  // Double-check with Razorpay that the money matches this order
-  const payment = await razorpay.fetchPayment(razorpay_payment_id);
-  if (payment.order_id !== b.razorpay_order_id || payment.amount !== Math.round(Number(b.total) * 100) || !['captured', 'authorized'].includes(payment.status))
-    throw fail(400, 'Payment could not be confirmed');
+  try {
+    const b = await findByPublicId(public_id);
+    if (!b) return res.status(404).json({ message: 'Booking not found' });
+    if (b.status === 'paid') return res.json({ message: 'Payment already confirmed', ...(await loadPublic(public_id)) });
+    if (!['pending', 'failed'].includes(b.status)) return res.status(409).json({ message: `This booking is ${b.status}` });
+    if (b.gateway !== 'razorpay') return res.status(400).json({ message: 'This booking is not a Razorpay payment' });
+    if (razorpay_order_id !== b.razorpay_order_id) return res.status(400).json({ message: 'Payment does not belong to this booking' });
+    if (!razorpay.verifySignature({ orderId: razorpay_order_id, paymentId: razorpay_payment_id, signature: razorpay_signature })) {
+      return res.status(400).json({ message: 'Payment signature verification failed' });
+    }
 
-  await BookingModel.markPaid(b.id, { paymentId: razorpay_payment_id, signature: razorpay_signature, method: payment.method });
-  await announcePaid(b);
-  res.json(await loadPublic(public_id));
-});
+    // Double-check with Razorpay that the money matches this order
+    const payment = await razorpay.fetchPayment(razorpay_payment_id);
+    if (payment.order_id !== b.razorpay_order_id || payment.amount !== Math.round(Number(b.total) * 100) || !['captured', 'authorized'].includes(payment.status)) {
+      return res.status(400).json({ message: 'Payment could not be confirmed' });
+    }
 
-// Demo gateway: the website's dummy checkout reports the simulated outcome here.
-// Only bookings created in dummy mode can be settled this way, and only while dummy mode is on.
-const DUMMY_METHODS = ['upi', 'card', 'netbanking', 'wallet'];
-export const dummyPay = handle(async (req, res) => {
-  const { public_id, method, outcome, detail } = req.body;
-  if (paymentMode() !== 'dummy') throw fail(403, 'The demo payment gateway is switched off');
-  if (!DUMMY_METHODS.includes(method)) throw fail(400, 'Choose a payment method');
-  const b = await BookingModel.findByPublicId(public_id);
-  if (!b) throw fail(404, 'Booking not found');
-  if (b.gateway !== 'dummy') throw fail(400, 'This booking must be paid through Razorpay');
-  if (b.status === 'paid') return res.json(await loadPublic(public_id));
-  if (!['pending', 'failed'].includes(b.status)) throw fail(409, `This booking is ${b.status}`);
-
-  const paymentId = `dummy_pay_${crypto.randomBytes(8).toString('hex')}`;
-  if (outcome === 'success') {
-    await BookingModel.markPaid(b.id, { paymentId, method });
+    await markPaid(b.id, { paymentId: razorpay_payment_id, signature: razorpay_signature, method: payment.method });
     await announcePaid(b);
-  } else {
-    const reason = `Payment declined by the bank (demo)${detail ? ` · ${String(detail).slice(0, 60)}` : ''}`;
-    await BookingModel.markFailed(b.id, { paymentId, method, reason });
+    res.json({ message: 'Payment verified successfully', ...(await loadPublic(public_id)) });
+  } catch (error) {
+    console.error('Error verifying payment:', error);
+    if (error.status) return res.status(error.status).json({ message: error.message });
+    res.status(500).json({ message: 'Server error verifying payment.' });
   }
-  res.json(await loadPublic(public_id));
-});
+};
 
-export const recordFailure = handle(async (req, res) => {
+/**
+ * @desc Settle a booking through the demo gateway (only bookings created in dummy mode, only while dummy mode is on)
+ * @route POST /api/bookings/dummy-pay
+ * @access Public
+ */
+export const dummyPay = async (req, res) => {
+  const { public_id, method, outcome, detail } = req.body;
+
+  if (paymentMode() !== 'dummy') return res.status(403).json({ message: 'The demo payment gateway is switched off' });
+  if (!DUMMY_METHODS.includes(method)) return res.status(400).json({ message: 'Choose a payment method' });
+
+  try {
+    const b = await findByPublicId(public_id);
+    if (!b) return res.status(404).json({ message: 'Booking not found' });
+    if (b.gateway !== 'dummy') return res.status(400).json({ message: 'This booking must be paid through Razorpay' });
+    if (b.status === 'paid') return res.json({ message: 'Payment already confirmed', ...(await loadPublic(public_id)) });
+    if (!['pending', 'failed'].includes(b.status)) return res.status(409).json({ message: `This booking is ${b.status}` });
+
+    const paymentId = `dummy_pay_${crypto.randomBytes(8).toString('hex')}`;
+    if (outcome === 'success') {
+      await markPaid(b.id, { paymentId, method });
+      await announcePaid(b);
+    } else {
+      const reason = `Payment declined by the bank (demo)${detail ? ` · ${String(detail).slice(0, 60)}` : ''}`;
+      await Booking.markFailed(b.id, { paymentId, method, reason });
+    }
+    const message = outcome === 'success' ? 'Payment successful' : 'Payment failed';
+    res.json({ message, ...(await loadPublic(public_id)) });
+  } catch (error) {
+    console.error('Error processing demo payment:', error);
+    if (error.status) return res.status(error.status).json({ message: error.message });
+    res.status(500).json({ message: 'Server error processing payment.' });
+  }
+};
+
+/**
+ * @desc Record a failed payment reported by the browser (never downgrades a paid booking)
+ * @route POST /api/bookings/failed
+ * @access Public
+ */
+export const recordFailure = async (req, res) => {
   const { public_id, reason, razorpay_payment_id } = req.body;
-  await BookingModel.recordFailure(public_id, { reason, paymentId: razorpay_payment_id });
-  res.json({ ok: true });
-});
+  try {
+    await Booking.recordFailure(public_id ?? null, {
+      reason: String(reason || 'Payment failed').slice(0, 255),
+      paymentId: razorpay_payment_id || null,
+    });
+    res.json({ message: 'Payment failure recorded', ok: true });
+  } catch (error) {
+    console.error('Error recording payment failure:', error);
+    res.status(500).json({ message: 'Server error recording failure.' });
+  }
+};
 
 // ── Admin ─────────────────────────────────────────────────────────────────
 
-export const listAdmin = handle(async (req, res) => res.json(await BookingModel.listAdmin(listParams(req.query))));
-export const items = handle(async (req, res) => res.json(await BookingModel.items(req.params.id)));
+/**
+ * @desc Get all bookings (paginated, searchable)
+ * @route GET /api/bookings
+ * @access Private (admin)
+ */
+export const listAdmin = async (req, res) => {
+  const { like, page, limit } = listParams(req.query);
+  try {
+    const result = await Booking.listAdmin({ like, page, limit });
+    res.json({ message: 'Bookings fetched successfully', ...result });
+  } catch (error) {
+    console.error('Error fetching bookings:', error);
+    res.status(500).json({ message: 'Server error fetching bookings.' });
+  }
+};
 
-// Cancelling or deleting a paid booking frees seats on the website
-export const { update, remove } = crud(BookingModel, { publicResource: 'availability' });
+/**
+ * @desc Get the line items of a booking
+ * @route GET /api/bookings/:id/items
+ * @access Private (admin)
+ */
+export const items = async (req, res) => {
+  try {
+    const rows = await Booking.findItems(req.params.id);
+    res.json({ message: 'Booking items fetched successfully', data: rows });
+  } catch (error) {
+    console.error('Error fetching booking items:', error);
+    res.status(500).json({ message: 'Server error fetching booking items.' });
+  }
+};
+
+/**
+ * @desc Update a booking's status/notes (cancelling a paid booking frees seats on the website)
+ * @route PUT /api/bookings/:id
+ * @access Private (admin)
+ */
+export const update = async (req, res) => {
+  const data = pickFields(req.body, ADMIN_FIELDS);
+  const cols = Object.keys(data);
+  if (!cols.length) return res.status(400).json({ message: 'Nothing to update' });
+
+  try {
+    const updated = await Booking.update(req.params.id, data);
+    if (!updated) return res.status(404).json({ message: 'Record not found' });
+
+    publishSiteUpdate('availability');
+    res.json({ message: 'Updated successfully' });
+  } catch (error) {
+    console.error('Error updating booking:', error);
+    if (isBadValueError(error)) return res.status(400).json({ message: 'Invalid value in one of the fields' });
+    res.status(500).json({ message: 'Server error updating booking.' });
+  }
+};
+
+/**
+ * @desc Delete a booking (frees its seats on the website)
+ * @route DELETE /api/bookings/:id
+ * @access Private (admin)
+ */
+export const remove = async (req, res) => {
+  try {
+    const deleted = await Booking.remove(req.params.id);
+    if (!deleted) return res.status(404).json({ message: 'Record not found' });
+
+    publishSiteUpdate('availability');
+    res.json({ message: 'Deleted successfully' });
+  } catch (error) {
+    console.error('Error deleting booking:', error);
+    res.status(500).json({ message: 'Server error deleting booking.' });
+  }
+};
+
+/**
+ * @desc Get a paid booking as a printable tax invoice (same data the customer's invoice page uses)
+ * @route GET /api/bookings/:id/invoice
+ * @access Private (admin)
+ */
+export const invoice = async (req, res) => {
+  try {
+    const row = await Booking.findInvoiceById(req.params.id);
+    if (!row) return res.status(404).json({ message: 'Booking not found' });
+    if (row.status !== 'paid') return res.status(409).json({ message: 'An invoice is available once the booking is paid' });
+    const { id, customer_id, ...booking } = row;
+
+    const [items, gym, c] = await Promise.all([
+      Booking.findItems(id),
+      Gym.getInvoiceDetails(),
+      customer_id ? Customer.findAddressById(customer_id) : null,
+    ]);
+
+    res.json({
+      message: 'Invoice fetched successfully',
+      ...booking,
+      items,
+      gym: gym || {},
+      billing_address: [c?.address, c?.city].filter(Boolean).join(', '),
+    });
+  } catch (error) {
+    console.error('Error fetching booking invoice:', error);
+    res.status(500).json({ message: 'Server error fetching invoice.' });
+  }
+};

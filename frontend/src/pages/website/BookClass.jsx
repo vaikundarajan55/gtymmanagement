@@ -81,7 +81,7 @@ export default function BookClass() {
     if (seatsFor.current !== `${cls.id}|${date}`) setSpotsLoading(true);
     seatsFor.current = `${cls.id}|${date}`;
     api.get(`/classes/${cls.id}/availability`, { params: { date } })
-      .then(({ data }) => alive && setSpots(data))
+      .then(({ data }) => alive && setSpots(data.data))
       .catch(() => alive && setSpots({}))
       .finally(() => alive && setSpotsLoading(false));
     return () => { alive = false; };

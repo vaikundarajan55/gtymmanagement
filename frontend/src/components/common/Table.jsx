@@ -27,7 +27,7 @@ export function Pagination({ pagination, onPageChange, limit, onLimitChange }) {
     return page - 2 + i;
   });
 
-  const navBtn = 'w-9 h-9 inline-flex items-center justify-center rounded-xl border border-slate-200 text-slate-500 hover:border-cyan-400 hover:text-cyan-600 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:border-slate-200 disabled:hover:text-slate-500 transition-colors';
+  const navBtn = 'w-9 h-9 inline-flex items-center justify-center rounded-xl border border-slate-200 text-slate-500 ac-hover-border ac-hover-text disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:border-slate-200 disabled:hover:text-slate-500 transition-colors';
 
   return (
     <div className="flex items-center justify-between mt-5 px-1 flex-wrap gap-3">
@@ -38,7 +38,7 @@ export function Pagination({ pagination, onPageChange, limit, onLimitChange }) {
             <select
               value={limit}
               onChange={(e) => onLimitChange(e.target.value === 'all' ? 'all' : Number(e.target.value))}
-              className="bg-white border border-slate-200 text-slate-700 font-semibold rounded-xl px-3 py-1.5 focus:outline-none focus:border-cyan-500 focus:ring-4 focus:ring-cyan-500/15"
+              className="bg-white border border-slate-200 text-slate-700 font-semibold rounded-xl px-3 py-1.5 focus:outline-none ac-focus focus:ring-cyan-500/15"
             >
               {PAGE_SIZES.map((s) => <option key={s} value={s}>{s === 'all' ? 'All' : s}</option>)}
             </select>
@@ -56,7 +56,7 @@ export function Pagination({ pagination, onPageChange, limit, onLimitChange }) {
             onClick={() => onPageChange(p)}
             className={`w-9 h-9 rounded-xl text-sm font-semibold transition-all
               ${p === page
-                ? 'bg-gradient-to-br from-blue-600 to-cyan-500 text-white shadow-md shadow-cyan-500/30'
+                ? 'ac-fill text-white shadow-md'
                 : 'text-slate-600 hover:bg-slate-100'}`}
           >
             {p}
@@ -73,7 +73,7 @@ export function Pagination({ pagination, onPageChange, limit, onLimitChange }) {
 function TableState({ loading, emptyMessage }) {
   return loading ? (
     <div className="flex flex-col items-center gap-3 text-slate-400">
-      <Loader2 className="w-8 h-8 animate-spin text-cyan-500" />
+      <Loader2 className="w-8 h-8 animate-spin ac-text" />
       <span className="text-sm">Loading records…</span>
     </div>
   ) : (
@@ -97,7 +97,7 @@ function RowCards({ columns, data, loading, emptyMessage, serialStart }) {
   return (
     <ul className="space-y-3">
       {data.map((row, i) => (
-        <li key={row.id || i} className="rounded-2xl border border-slate-200 border-t-4 border-t-cyan-500 bg-white p-4 shadow-sm animate-fade-in">
+        <li key={row.id || i} className="rounded-2xl border border-slate-200 border-t-4 ac-top-border bg-white p-4 shadow-sm animate-fade-in">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 flex-1 text-slate-800">{primary && cell(primary, row, i)}</div>
             {serialStart != null && <span className="badge-neutral flex-shrink-0">#{String(serialStart + i + 1).padStart(2, '0')}</span>}
@@ -149,7 +149,7 @@ export function DataTable({ columns, data, loading, emptyMessage = 'No records f
               </tr>
             ) : (
               data.map((row, i) => (
-                <tr key={row.id || i} className="group border-t border-slate-100 hover:bg-cyan-50/40 transition-colors animate-fade-in">
+                <tr key={row.id || i} className="group border-t border-slate-100 ac-row-hover transition-colors animate-fade-in">
                   {cols.map((col) => (
                     <td key={col.key} className={`px-4 py-4 text-slate-700 ${alignCls(col.align)} ${col.sticky ? 'sticky right-0 bg-white group-hover:bg-[#f3fbfd] shadow-[-8px_0_12px_-8px_rgba(15,23,42,0.12)]' : ''}`}>
                       {cell(col, row, i)}

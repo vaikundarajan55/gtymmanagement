@@ -6,6 +6,7 @@ import api from '../../services/api';
 import { DataTable, SearchBar, Pagination } from './Table';
 import RecordModal, { ConfirmDialog } from './RecordModal';
 import MetricCard from './MetricCard';
+import ExportButtons from './ExportButtons';
 
 // Decorative panel beside the metrics: concentric rings around the page icon
 function HeroPanel({ icon: Icon }) {
@@ -33,6 +34,8 @@ export default function PageTemplate({
   rowActions,
   // Metrics: `statsKey` names the /stats resource (or `statsUrl` overrides it); each metric maps stats → value
   statsKey, statsUrl, metrics, icon, listTitle, listSubtitle,
+  // Excel/PDF download of every row matching the search: GET exportUrl (defaults to resource) with limit=all
+  exportUrl, exportParams,
 }) {
   const dispatch = useDispatch();
   const { loading } = useSelector((s) => s.gym);
@@ -108,6 +111,12 @@ export default function PageTemplate({
     ),
   }] : columns;
 
+  const listUrl = exportUrl || resource;
+  const exportRows = async () => {
+    const { data: res } = await api.get(listUrl, { params: { ...exportParams, search, page: 1, limit: 'all' } });
+    return res.data || [];
+  };
+
   const serialStart = pagination && pagination.limit !== 'all' ? (pagination.page - 1) * pagination.limit : 0;
   const pct = (n) => (stats?.total ? Math.round((n / stats.total) * 100) : 0);
 
@@ -159,8 +168,12 @@ export default function PageTemplate({
             <h2 className="text-xl font-bold text-slate-900">{listTitle || `All ${title.toLowerCase()}`}</h2>
             <p className="text-slate-500 text-sm mt-1">{listSubtitle || 'Search, update and manage records'}</p>
           </div>
-          <div className="flex items-center gap-3 w-full sm:w-auto">
+          <div className="flex items-center gap-3 w-full sm:w-auto flex-wrap sm:flex-nowrap">
             <SearchBar value={search} onChange={setSearch} placeholder={`Search ${title.toLowerCase()}...`} />
+            {listUrl && (
+              <ExportButtons title={title} columns={columns} getRows={exportRows}
+                meta={() => ({ subtitle: [listSubtitle || subtitle, search && `Search: "${search}"`].filter(Boolean).join(' · ') })} />
+            )}
             <button onClick={reload} title="Refresh" aria-label="Refresh"
               className="w-11 h-11 flex-shrink-0 inline-flex items-center justify-center rounded-xl border border-slate-200 text-slate-500 hover:text-cyan-600 hover:border-cyan-400 transition-colors">
               <RefreshCw className="w-4 h-4" />

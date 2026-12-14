@@ -4,6 +4,7 @@ import { PartyPopper, Cake, CalendarDays } from 'lucide-react';
 import { fetchBirthdays } from '../../store/slices/gymSlice';
 import MetricCard from '../../components/common/MetricCard';
 import { DataTable } from '../../components/common/Table';
+import ExportButtons from '../../components/common/ExportButtons';
 
 export default function Birthdays() {
   const dispatch = useDispatch();
@@ -36,13 +37,14 @@ export default function Birthdays() {
     },
     { key: 'phone', label: 'Phone' },
     { key: 'plan', label: 'Plan', render: (v) => <span className="badge-info normal-case">{v || 'Monthly'}</span> },
-    { key: 'dob', label: 'Birthday', render: (v) => new Date(v).toLocaleDateString('en-IN', { day: 'numeric', month: 'long' }) },
-    { key: 'age', label: 'Turning', render: (_, u) => `${today.getFullYear() - new Date(u.dob).getFullYear()} yrs` },
+    { key: 'dob', label: 'Birthday', render: (v) => new Date(v).toLocaleDateString('en-IN', { day: 'numeric', month: 'long' }), exportValue: (v) => new Date(v).toLocaleDateString('en-IN', { day: 'numeric', month: 'long' }) },
+    { key: 'age', label: 'Turning', render: (_, u) => `${today.getFullYear() - new Date(u.dob).getFullYear()} yrs`, exportValue: (_, u) => `${today.getFullYear() - new Date(u.dob).getFullYear()} yrs` },
     {
       key: 'when', label: 'Status', align: 'right',
       render: (_, u) => new Date(u.dob).getDate() > today.getDate()
         ? <span className="badge-warn">Upcoming</span>
-        : <span className="badge-neutral">Passed</span>
+        : <span className="badge-neutral">Passed</span>,
+      exportValue: (_, u) => (isToday(u.dob) ? 'Today' : new Date(u.dob).getDate() > today.getDate() ? 'Upcoming' : 'Passed'),
     },
   ];
 
@@ -81,8 +83,15 @@ export default function Birthdays() {
       )}
 
       <section className="card card-accent">
-        <h2 className="text-xl font-bold text-slate-900">Birthdays this month</h2>
-        <p className="text-slate-500 text-sm mt-1 mb-5">Everyone else with a birthday in {today.toLocaleDateString('en-IN', { month: 'long' })}. Edit dates of birth on the Members page.</p>
+        <div className="flex items-start justify-between gap-4 flex-wrap mb-5">
+          <div>
+            <h2 className="text-xl font-bold text-slate-900">Birthdays this month</h2>
+            <p className="text-slate-500 text-sm mt-1">Everyone else with a birthday in {today.toLocaleDateString('en-IN', { month: 'long' })}. Edit dates of birth on the Members page.</p>
+          </div>
+          {/* Downloads cover the whole month, including today's birthdays */}
+          <ExportButtons title={`Birthdays – ${today.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}`} filename="birthdays"
+            columns={columns} getRows={async () => birthdays} />
+        </div>
         <DataTable columns={columns} data={otherBirthdays} loading={loading} serialStart={0} emptyMessage="No other birthdays this month" />
       </section>
     </div>

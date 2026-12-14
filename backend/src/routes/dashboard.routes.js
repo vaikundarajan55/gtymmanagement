@@ -7,6 +7,7 @@ const router = Router();
 
 router.get('/dashboard', authenticate, dashboard.getDashboard);
 router.get('/dashboard/charts', authenticate, dashboard.getCharts);
+router.get('/dashboard/ticker', authenticate, dashboard.getTicker);
 router.get('/stats/:resource', authenticate, dashboard.getStats);
 router.get('/options', authenticate, dashboard.getOptions);
 

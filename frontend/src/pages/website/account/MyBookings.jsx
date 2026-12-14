@@ -16,7 +16,7 @@ export default function MyBookings() {
   useEffect(() => {
     setLoading(true);
     customerApi.get('/customer/bookings', { params: status ? { status } : {} })
-      .then(({ data }) => setRows(data)).catch(() => setRows([])).finally(() => setLoading(false));
+      .then(({ data }) => setRows(data.data)).catch(() => setRows([])).finally(() => setLoading(false));
   }, [status]);
 
   const columns = [

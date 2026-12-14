@@ -5,8 +5,7 @@ import { Zap, Eye, EyeOff, Lock, Mail } from 'lucide-react';
 import { loginAdmin, clearError } from '../../store/slices/authSlice';
 import toast from 'react-hot-toast';
 import { img, IMAGES } from '../../data/site';
-import Bubbles from '../../components/common/Bubbles';
-import bubblesBg from '../../assets/login-bubbles.jpg';
+import GymEquipmentBg from '../../components/common/GymEquipmentBg';
 
 
 export default function Login() {
@@ -30,9 +29,6 @@ export default function Login() {
 
   return (
     <div className="min-h-screen flex bg-slate-950 relative overflow-hidden">
-      {/* Moving bubbles across the whole background */}
-      <Bubbles className="z-[5]" />
-
       {/* Left half: gym image */}
       <div className="hidden lg:flex lg:w-1/2 relative overflow-hidden">
         <img src={img(IMAGES.interior, 1600)} alt="Gym interior" className="absolute inset-0 w-full h-full object-cover" />
@@ -52,10 +48,10 @@ export default function Login() {
         </div>
       </div>
 
-      {/* Right half: form over the soap-bubble image, which drifts slowly */}
-      <div className="w-full lg:w-1/2 flex items-center justify-center p-4 sm:p-8 relative overflow-hidden bg-slate-950">
-        <img src={bubblesBg} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover animate-drift" />
-        <div className="absolute inset-0 bg-slate-950/40" />
+      {/* Right half: form over slowly moving gym equipment */}
+      <div className="w-full lg:w-1/2 flex items-center justify-center p-4 sm:p-8 relative overflow-hidden bg-gradient-to-br from-slate-900 via-blue-950 to-emerald-950">
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(56,189,248,0.18),transparent_60%)]" aria-hidden="true" />
+        <GymEquipmentBg />
 
         <div className="w-full max-w-md animate-slide-up relative z-10">
           {/* Logo */}

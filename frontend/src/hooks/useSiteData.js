@@ -54,13 +54,13 @@ const catalogStore = createLiveStore({
 const bannerStore = createLiveStore({
   resources: ['banners'],
   initial: { loading: true, items: [] },
-  load: (prev) => api.get('/banners/active').then(({ data }) => ({ loading: false, items: data })).catch(() => ({ ...prev, loading: false })),
+  load: (prev) => api.get('/banners/active').then(({ data }) => ({ loading: false, items: data.data })).catch(() => ({ ...prev, loading: false })),
 });
 
 const teamStore = createLiveStore({
   resources: ['trainers'],
   initial: { loading: true, items: [] },
-  load: (prev) => api.get('/trainers/team').then(({ data }) => ({ loading: false, items: data })).catch(() => ({ ...prev, loading: false })),
+  load: (prev) => api.get('/trainers/team').then(({ data }) => ({ loading: false, items: data.data })).catch(() => ({ ...prev, loading: false })),
 });
 
 export const useGym = gymStore.use;

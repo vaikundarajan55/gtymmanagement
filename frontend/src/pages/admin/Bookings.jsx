@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { CalendarCheck, Wallet, CircleAlert, Eye, X, Loader2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { CalendarCheck, Wallet, CircleAlert, Eye, X, Loader2, FileText } from 'lucide-react';
 import { fetchBookings } from '../../store/slices/gymSlice';
 import PageTemplate from '../../components/common/PageTemplate';
 import api from '../../services/api';
@@ -60,7 +61,7 @@ const METRICS = [
 function BookingDetail({ booking: b, onClose }) {
   const [items, setItems] = useState(null);
   useEffect(() => {
-    api.get(`/bookings/${b.id}/items`).then(({ data }) => setItems(data)).catch(() => setItems([]));
+    api.get(`/bookings/${b.id}/items`).then(({ data }) => setItems(data.data)).catch(() => setItems([]));
     const onKey = (e) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -125,6 +126,11 @@ function BookingDetail({ booking: b, onClose }) {
           <div className="flex justify-between"><dt className="text-slate-500">GST</dt><dd className="font-semibold">{inr(b.tax)}</dd></div>
           <div className="flex justify-between border-t border-slate-200 pt-2"><dt className="font-bold">Total</dt><dd className="font-bold text-lg">{inr(b.total)}</dd></div>
         </dl>
+        {b.status === 'paid' && (
+          <div className="mt-5 flex justify-end">
+            <Link to={`/admin/bookings/${b.id}/invoice`} target="_blank" rel="noreferrer" className="btn-primary"><FileText className="w-4 h-4" /> View invoice</Link>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -146,7 +152,14 @@ export default function Bookings() {
         entityName="Booking"
         recordLabel={(r) => `Booking ${r.booking_no}`}
         rowActions={(row) => (
-          <button onClick={() => setViewing(row)} title="View" aria-label="View booking" className="icon-btn-view"><Eye className="w-4 h-4" /></button>
+          <>
+            <button onClick={() => setViewing(row)} title="View" aria-label="View booking" className="icon-btn-view"><Eye className="w-4 h-4" /></button>
+            {row.status === 'paid' && (
+              <Link to={`/admin/bookings/${row.id}/invoice`} target="_blank" rel="noreferrer" title="Invoice" aria-label="Booking invoice" className="icon-btn-edit">
+                <FileText className="w-4 h-4" />
+              </Link>
+            )}
+          </>
         )}
         statsKey="bookings"
         metrics={METRICS}

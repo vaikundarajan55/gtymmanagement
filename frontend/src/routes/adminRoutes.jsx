@@ -4,6 +4,9 @@ import { page } from './lazy';
 // Admin panel (/admin/*). AdminLayout redirects to /admin/login when not signed in.
 const adminRoutes = [
   { path: 'admin/login', ...page(() => import('../pages/admin/Login')) },
+  // Printable pages sit outside the admin layout so they print without the sidebar
+  { path: 'admin/fees/:id/invoice', ...page(() => import('../pages/admin/FeeInvoice')) },
+  { path: 'admin/bookings/:id/invoice', ...page(() => import('../pages/admin/BookingInvoice')) },
   {
     path: 'admin',
     ...page(() => import('../components/admin/AdminLayout')),

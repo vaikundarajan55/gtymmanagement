@@ -1,4 +1,5 @@
-import { CreditCard, Wallet, CircleAlert } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { CreditCard, Wallet, CircleAlert, FileText } from 'lucide-react';
 import { fetchFees } from '../../store/slices/gymSlice';
 import PageTemplate from '../../components/common/PageTemplate';
 
@@ -56,6 +57,11 @@ export default function Fees() {
       fields={FIELDS}
       entityName="Fee"
       recordLabel={(r) => `${r.member_name} – ${inr(r.amount)}`}
+      rowActions={(row) => (
+        <Link to={`/admin/fees/${row.id}/invoice`} target="_blank" rel="noreferrer" title="Invoice" aria-label="Plan invoice" className="icon-btn-view">
+          <FileText className="w-4 h-4" />
+        </Link>
+      )}
       statsKey="fees"
       metrics={METRICS}
       icon={CreditCard}

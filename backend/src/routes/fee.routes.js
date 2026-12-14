@@ -7,6 +7,7 @@ const router = Router();
 router.use(authenticate);
 
 router.get('/', fees.list);
+router.get('/:id/invoice', fees.invoice);
 router.post('/', fees.create);
 router.put('/:id', fees.update);
 router.delete('/:id', fees.remove);

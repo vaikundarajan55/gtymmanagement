@@ -27,7 +27,7 @@ export const fetchOrders = createAsyncThunk('gym/orders', async (p = {}, { rejec
 });
 
 export const fetchBirthdays = createAsyncThunk('gym/birthdays', async (_, { rejectWithValue }) => {
-  try { const { data } = await api.get('/users/birthdays'); return data; }
+  try { const { data } = await api.get('/users/birthdays'); return data.data; }
   catch (err) { return rejectWithValue(err.response?.data?.message || 'Error'); }
 });
 

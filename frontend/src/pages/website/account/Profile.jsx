@@ -16,7 +16,7 @@ export default function Profile() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    customerApi.get('/customer/me').then(({ data }) => { setProfile(data); setForm(pick(data)); dispatch(setCustomer(data)); })
+    customerApi.get('/customer/me').then(({ data: { customer } }) => { setProfile(customer); setForm(pick(customer)); dispatch(setCustomer(customer)); })
       .catch((err) => toast.error(errorMessage(err, 'Could not load your profile')));
   }, []);
 

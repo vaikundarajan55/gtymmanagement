@@ -1,5 +1,5 @@
 import nodemailer from 'nodemailer';
-import GymModel from '../models/GymModel.js';
+import pool from '../config/db.js';
 
 // SMTP settings come from .env. Without SMTP_HOST, emails are logged to the console instead of sent.
 let transporter;
@@ -20,8 +20,14 @@ const getTransporter = () => {
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const money = (n) => `₹${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+// Seller block printed on emails/invoices
 const gymInfo = async () => {
-  try { return await GymModel.invoiceInfo(); } catch { return {}; }
+  try {
+    const [rows] = await pool.execute('SELECT name, address, phone, email, gstin FROM gym_settings WHERE id = 1');
+    return rows[0] || {};
+  } catch {
+    return {};
+  }
 };
 
 // Office inbox: OFFICE_EMAIL, else the email saved in Admin → Gym Details
