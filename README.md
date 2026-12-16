@@ -6,6 +6,7 @@ Full-stack Gym Management System.
 - **Frontend**: React 18, Vite, Tailwind CSS, Redux Toolkit, Socket.io-client
 - **Backend**: Node.js (ES8), Express, Socket.io, MySQL2
 - **Database**: MySQL 8
+- **Mobile**: React Native, Expo SDK 58, Expo Router (`mobile/`)
 
 ## Quick Start
 
@@ -30,6 +31,14 @@ cp .env.example .env
 npm install
 npm run dev               # runs on http://localhost:5173
 ```
+
+### 4. Mobile app (optional)
+```bash
+cd mobile
+npm install
+npx expo start             # scan the QR code with Expo Go (same Wi-Fi as this PC)
+```
+The member app and the admin panel both run on the phone. See [mobile/README.md](mobile/README.md).
 
 ## Admin Routes
 | Path | Page |
